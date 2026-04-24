@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Регистрация</title>
+    <style>
+        body { font-family: Arial; margin: 50px; text-align: center; }
+        input { display: block; margin: 10px auto; padding: 8px; width: 200px; }
+        button { padding: 8px 16px; cursor: pointer; }
+        .error { color: red; }
+        .success { color: green; }
+    </style>
+</head>
+<body>
+    <h2>Регистрация</h2>
+    <input type="text" id="username" placeholder="Логин">
+    <input type="password" id="password" placeholder="Пароль">
+    <input type="number" id="age" placeholder="Возраст">
+    <button onclick="register()">Зарегистрироваться</button>
+    <div id="message"></div>
+    <br>
+    <a href="/login.html">Уже есть аккаунт? Войти</a>
+
+    <script>
+        async function register() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const age = document.getElementById('age').value;
+
+            const response = await fetch('http://localhost:3000/api/auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password, age, role: 'user' })
+            });
+
+            const data = await response.json();
+
+            if (response.ok) {
+                document.getElementById('message').innerHTML = '<p class="success">✅ Регистрация успешна! Теперь войдите.</p>';
+                setTimeout(() => { window.location.href = '/login.html'; }, 1500);
+            } else {
+                document.getElementById('message').innerHTML = '<p class="error">❌ Ошибка регистрации</p>';
+            }
+        }
+    </script>
+</body>
+</html>

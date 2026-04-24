@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Товары</title>
+    <style>
+        body { font-family: Arial; margin: 50px; }
+        .navbar { margin-bottom: 20px; }
+        button { padding: 8px 16px; cursor: pointer; margin: 5px; }
+        .product { border: 1px solid #ccc; padding: 10px; margin: 10px 0; display: flex; justify-content: space-between; align-items: center; }
+        .add-form { background: #f0f0f0; padding: 15px; margin-bottom: 20px; border-radius: 5px; }
+        input { padding: 5px; margin: 5px; width: 150px; }
+        .seller-only { display: none; }
+        .admin-only { display: none; }
+        .cart { background: #e8f4f8; padding: 15px; margin-top: 30px; border-radius: 5px; }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <span id="userInfo"></span>
+        <a id="adminLink" href="/admin.html" class="admin-only" style="display:none;">👑 Admin Panel</a>
+        <button onclick="toggleCart()">🛒 Корзина</button>
+        <button onclick="logout()">Выйти</button>
+    </div>
+
+    <div id="sellerPanel" class="add-form seller-only">
+        <h3>➕ Создать товар</h3>
+        <input type="text" id="title" placeholder="Название">
+        <input type="number" id="price" placeholder="Цена">
+        <button onclick="createProduct()">Создать</button>
+    </div>
+
+    <h2>📦 Товары</h2>
+    <div id="products"></div>
+
+    <div id="cartPanel" class="cart" style="display:none;">
+        <h3>🛒 Моя корзина</h3>
+        <div id="cartItems"></div>
+        <button onclick="clearCart()">Очистить корзину</button>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        let currentUser = null;
+
+        async function loadUser() {
+            const response = await apiRequest('/auth/me');
+            if (response.ok) {
+                currentUser = await response.json();
+                document.getElementById('userInfo').innerHTML = `${currentUser.username} (${currentUser.role}) | `;
+                
+                if (currentUser.role === 'seller' || currentUser.role === 'admin') {
+                    document.querySelectorAll('.seller-only').forEach(el => el.style.display = 'block');
+                }
+                if (currentUser.role === 'admin') {
+                    document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'inline');
+                }
+                loadProducts();
+                loadCart();
+            } else {
+                window.location.href = '/login.html';
+            }
+        }
+
+        async function loadProducts() {
+            const response = await apiRequest('/products');
+            if (response.ok) {
+                const products = await response.json();
+                if (products.length === 0) {
+                    document.getElementById('products').innerHTML = '<p>Товаров пока нет</p>';
+                    return;
+                }
+                let html = '';
+                products.forEach(p => {
+                    html += `<div class="product">
+                        <span><strong>${p.title}</strong> - ${p.price} ₽</span>
+                        <div>
+                            <button onclick="addToCart('${p.id}', '${p.title}', ${p.price})">🛒 В корзину</button>
+                            ${currentUser?.role === 'admin' ? `<button onclick="deleteProduct('${p.id}')">🗑️ Удалить</button>` : ''}
+                        </div>
+                    </div>`;
+                });
+                document.getElementById('products').innerHTML = html;
+            }
+        }
+
+        async function addToCart(productId, title, price) {
+            const response = await apiRequest('/cart', {
+                method: 'POST',
+                body: JSON.stringify({ productId, title, price, quantity: 1 })
+            });
+            if (response.ok) {
+                alert('✅ Товар добавлен в корзину');
+                loadCart();
+            } else {
+                alert('❌ Ошибка');
+            }
+        }
+
+        async function loadCart() {
+            const response = await apiRequest('/cart');
+            if (response.ok) {
+                const data = await response.json();
+                const cart = data.cart || [];
+                if (cart.length === 0) {
+                    document.getElementById('cartItems').innerHTML = '<p>Корзина пуста</p>';
+                    return;
+                }
+                let total = 0;
+                let html = '<ul>';
+                cart.forEach(item => {
+                    total += item.price * item.quantity;
+                    html += `<li>${item.title} x ${item.quantity} = ${item.price * item.quantity} ₽ 
+                        <button onclick="removeFromCart('${item.productId}')">❌</button></li>`;
+                });
+                html += `</ul><strong>Итого: ${total} ₽</strong>`;
+                document.getElementById('cartItems').innerHTML = html;
+            }
+        }
+
+        async function removeFromCart(productId) {
+            const response = await apiRequest(`/cart/${productId}`, { method: 'DELETE' });
+            if (response.ok) {
+                loadCart();
+            } else {
+                alert('❌ Ошибка');
+            }
+        }
+
+        async function clearCart() {
+            const cart = await (await apiRequest('/cart')).json();
+            for (let item of (cart.cart || [])) {
+                await apiRequest(`/cart/${item.productId}`, { method: 'DELETE' });
+            }
+            loadCart();
+        }
+
+        function toggleCart() {
+            const panel = document.getElementById('cartPanel');
+            panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+            if (panel.style.display === 'block') loadCart();
+        }
+
+        async function createProduct() {
+            const title = document.getElementById('title').value;
+            const price = parseFloat(document.getElementById('price').value);
+            if (!title || isNaN(price)) return alert('Заполните поля');
+            const response = await apiRequest('/products', { method: 'POST', body: JSON.stringify({ title, price }) });
+            if (response.ok) {
+                alert('✅ Товар создан');
+                document.getElementById('title').value = '';
+                document.getElementById('price').value = '';
+                loadProducts();
+            } else alert('❌ Ошибка');
+        }
+
+        async function deleteProduct(id) {
+            if (confirm('Удалить товар?')) {
+                const response = await apiRequest(`/products/${id}`, { method: 'DELETE' });
+                if (response.ok) { alert('✅ Товар удален'); loadProducts(); }
+                else alert('❌ Ошибка');
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            window.location.href = '/login.html';
+        }
+
+        loadUser();
+    </script>
+</body>
+</html>

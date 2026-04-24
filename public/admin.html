@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Admin Panel</title>
+    <style>
+        body { font-family: Arial; margin: 50px; }
+        .navbar { margin-bottom: 20px; }
+        button { padding: 8px 16px; cursor: pointer; margin: 5px; }
+        .add-form { background: #f0f0f0; padding: 15px; margin-bottom: 20px; border-radius: 5px; }
+        input { padding: 5px; margin: 5px; width: 150px; }
+        .product, .user { border: 1px solid #ccc; padding: 10px; margin: 10px 0; display: flex; justify-content: space-between; align-items: center; }
+        .section { margin-top: 30px; }
+        h3 { color: #333; }
+    </style>
+</head>
+<body>
+    <div class="navbar">
+        <span id="userInfo"></span>
+        <button onclick="logout()">Выйти</button>
+        <button onclick="location.href='/products.html'">📦 К товарам</button>
+    </div>
+
+    <h2>👑 Панель администратора</h2>
+
+    <!-- Управление товарами -->
+    <div class="section">
+        <h3>📦 Управление товарами</h3>
+        <div class="add-form">
+            <h4>➕ Создать товар</h4>
+            <input type="text" id="productTitle" placeholder="Название">
+            <input type="number" id="productPrice" placeholder="Цена">
+            <button onclick="createProduct()">Создать</button>
+        </div>
+        <div id="productsList"></div>
+    </div>
+
+    <!-- Управление пользователями -->
+    <div class="section">
+        <h3>👥 Управление пользователями</h3>
+        <div class="add-form">
+            <h4>➕ Создать пользователя</h4>
+            <input type="text" id="newUsername" placeholder="Логин">
+            <input type="password" id="newPassword" placeholder="Пароль">
+            <input type="number" id="newAge" placeholder="Возраст">
+            <select id="newRole">
+                <option value="user">Пользователь</option>
+                <option value="seller">Продавец</option>
+                <option value="admin">Админ</option>
+            </select>
+            <button onclick="createUser()">Создать</button>
+        </div>
+        <div id="usersList"></div>
+    </div>
+
+    <script src="/js/api.js"></script>
+    <script>
+        let currentUser = null;
+
+        async function loadUser() {
+            const response = await apiRequest('/auth/me');
+            if (response.ok) {
+                currentUser = await response.json();
+                if (currentUser.role !== 'admin') {
+                    alert('Доступ только для админа');
+                    window.location.href = '/products.html';
+                    return;
+                }
+                document.getElementById('userInfo').innerHTML = `${currentUser.username} (admin) | `;
+                loadUsers();
+                loadProducts();
+            } else {
+                window.location.href = '/login.html';
+            }
+        }
+
+        async function loadProducts() {
+            const response = await apiRequest('/products');
+            if (response.ok) {
+                const products = await response.json();
+                if (products.length === 0) {
+                    document.getElementById('productsList').innerHTML = '<p>Товаров пока нет</p>';
+                    return;
+                }
+                let html = '';
+                products.forEach(p => {
+                    html += `<div class="product">
+                        <span><strong>${p.title}</strong> - ${p.price} ₽</span>
+                        <button onclick="deleteProduct('${p.id}')">🗑️ Удалить</button>
+                    </div>`;
+                });
+                document.getElementById('productsList').innerHTML = html;
+            }
+        }
+
+        async function createProduct() {
+            const title = document.getElementById('productTitle').value;
+            const price = parseFloat(document.getElementById('productPrice').value);
+
+            if (!title || isNaN(price)) {
+                alert('Заполните все поля');
+                return;
+            }
+
+            const response = await apiRequest('/products', {
+                method: 'POST',
+                body: JSON.stringify({ title, price })
+            });
+
+            if (response.ok) {
+                alert('✅ Товар создан');
+                document.getElementById('productTitle').value = '';
+                document.getElementById('productPrice').value = '';
+                loadProducts();
+            } else {
+                alert('❌ Ошибка создания');
+            }
+        }
+
+        async function deleteProduct(id) {
+            if (confirm('Удалить товар?')) {
+                const response = await apiRequest(`/products/${id}`, { method: 'DELETE' });
+                if (response.ok) {
+                    alert('✅ Товар удален');
+                    loadProducts();
+                } else {
+                    alert('❌ Ошибка удаления');
+                }
+            }
+        }
+
+        async function loadUsers() {
+            const response = await apiRequest('/users');
+            if (response.ok) {
+                const users = await response.json();
+                if (users.length === 0) {
+                    document.getElementById('usersList').innerHTML = '<p>Пользователей пока нет</p>';
+                    return;
+                }
+                let html = '';
+                users.forEach(u => {
+                    html += `<div class="user">
+                        <span><strong>${u.username}</strong> (${u.role}) - возраст: ${u.age}</span>
+                        <div>
+                            <button onclick="editUser('${u.id}')">✏️ Ред.</button>
+                            <button onclick="deleteUser('${u.id}')">🗑️ Удалить</button>
+                        </div>
+                    </div>`;
+                });
+                document.getElementById('usersList').innerHTML = html;
+            }
+        }
+
+        async function createUser() {
+            const username = document.getElementById('newUsername').value;
+            const password = document.getElementById('newPassword').value;
+            const age = document.getElementById('newAge').value;
+            const role = document.getElementById('newRole').value;
+
+            if (!username || !password || !age) {
+                alert('Заполните все поля');
+                return;
+            }
+
+            const response = await fetch('/api/auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password, age: parseInt(age), role })
+            });
+
+            if (response.ok) {
+                alert('✅ Пользователь создан');
+                document.getElementById('newUsername').value = '';
+                document.getElementById('newPassword').value = '';
+                document.getElementById('newAge').value = '';
+                loadUsers();
+            } else {
+                alert('❌ Ошибка создания');
+            }
+        }
+
+        async function editUser(id) {
+            const newUsername = prompt('Новый username:');
+            const newAge = prompt('Новый возраст:');
+            const newRole = prompt('Новая роль (user/seller/admin):');
+            
+            const body = {};
+            if (newUsername) body.username = newUsername;
+            if (newAge) body.age = parseInt(newAge);
+            if (newRole && ['user', 'seller', 'admin'].includes(newRole)) body.role = newRole;
+            
+            const response = await apiRequest(`/users/${id}`, { 
+                method: 'PUT', 
+                body: JSON.stringify(body) 
+            });
+            
+            if (response.ok) {
+                alert('✅ Обновлено');
+                loadUsers();
+            } else {
+                alert('❌ Ошибка');
+            }
+        }
+
+        async function deleteUser(id) {
+            if (confirm('Удалить пользователя?')) {
+                const response = await apiRequest(`/users/${id}`, { method: 'DELETE' });
+                if (response.ok) {
+                    alert('✅ Пользователь удален');
+                    loadUsers();
+                } else {
+                    alert('❌ Ошибка');
+                }
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            window.location.href = '/login.html';
+        }
+
+        loadUser();
+    </script>
+</body>
+</html>
